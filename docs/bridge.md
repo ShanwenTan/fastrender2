@@ -20,13 +20,13 @@ $$
 用 $s$ 表示由代理侧到 RGB 侧的进度。每个 rank 的本地 batch 共用一个 $s$，其离散分布为 $P(s=0)=0.75$ 和 $P(s=0.5)=0.25$。
 
 $$
-z_s=(1-s)b+s x+0.005\sqrt{s(1-s)}\,\epsilon, \qquad \epsilon \sim \mathcal N(0,I).
+z_s=(1-s)b+s x.
 $$
 
-所以 $s=0$ 的输入恰好是代理 latent。$s=0.5$ 的样本含有真值方向的中点监督和小幅噪声。记 $A(z,a)$ 为沿时间轴把第 0 个 latent 替换为首帧 latent $a$。先令 $u_s=A(z_s,a)$，再送入 DiT。Wan 的 非首帧 token timestep 为 $1000(1-s)$；首帧 token 使用模型原生的零 timestep。DiT 输出速度 $v_\theta$，训练使用预测出的 RGB 端点计算误差。
+所以 $s=0$ 是纯代理 latent，$s=0.5$ 是无噪的真值中点。记 $A(z,a)$ 为沿时间轴把第 0 个 latent 替换为首帧 latent $a$。令 $u_s=A(z_s,a)$，再送入 DiT。配置 `bridge_start_time` 默认为 $\tau=0.66$。Wan 的非首帧 token 时间标签为 $1000\tau(1-s)$，首帧 token 使用模型原生的零 timestep。用全局时间的速度参数化时，自由 latent 坐标上的目标速度为 $(b-x)/\tau$。
 
 $$
-\hat x_s=A\bigl(u_s-(1-s)\,v_\theta(u_s,1000(1-s),c),a\bigr).
+\hat x_s=A\bigl(u_s-\tau(1-s)\,v_\theta(u_s,1000\tau(1-s),c),a\bigr).
 $$
 
 训练目标是按样本归一化的 RGB 端点 MSE。令每条视频的时序 latent 个数为 $M$，每个时序位置的元素数为 $d$。首帧权重 $w_{n,0}=0$，没有填充的后续位置权重为 1。末组权重是其中真实帧数除以 4。
@@ -50,7 +50,7 @@ $$
 一步从 $u_0=A(b,a)$ 直接预测 $\hat x_0$。RGB 真值在推理时不参与。
 
 $$
-\hat x_0=A\bigl(u_0-v_\theta(u_0,1000,c),a\bigr).
+\hat x_0=A\bigl(u_0-0.66\,v_\theta(u_0,660,c),a\bigr).
 $$
 
-两步模式先得到 $\hat x_0$，构造 $(b+\hat x_0)/2$ 作为推理中点，再以 $s=0.5$ 调用同一个端点公式。VAE 解码后裁回最初的 158 帧。首帧在 latent 空间固定，RGB 像素经过 VAE 往返编码。整个 6.58 秒窗口在一次 DiT 调用中共同建模。
+两步模式先得到 $\hat x_0$，构造 $(b+\hat x_0)/2$ 作为推理中点，再以 $s=0.5$、时间标签 330、更新步长 0.33 调用同一个端点公式。VAE 解码后裁回最初的 158 帧。首帧在 latent 空间固定，RGB 像素经过 VAE 往返编码。整个 6.58 秒窗口在一次 DiT 调用中共同建模。

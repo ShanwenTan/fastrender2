@@ -1,6 +1,8 @@
-# FastRender · Wan2.2 Proxy → RGB Bridge
+# FastRender2 · Wan2.2 Proxy → RGB Bridge
 
 把引擎或 LLM 生成的结构代理视频渲染成 RGB 视频。训练输入是**代理视频、prompt、RGB 首帧**，监督是逐帧对齐的 RGB 视频。模型以代理 latent 为渲染起点，用 Wan2.2-TI2V-5B 的 DiT 学习 RGB 端点。默认推理进行 **1 次 DiT 前向**，也支持 2 次前向。
+
+FastRender2 的默认代理起点使用 Wan 时间标签 **660**，一步更新的步长为 **0.66**。训练使用无噪的代理到 RGB 直线路径，两步模式的中点标签为 **330**。时间尺度按 160 条 Magpie 全片的代理与高斯起点距离比校准，训练得到的 LoRA 应和对应的桥接时间配置一起使用。
 
 训练先用 Magpie 短片做视觉对齐，再用完整 **158 帧、24 FPS、约 6.58 秒**片段做时序训练。训练尺寸为 **576×320**。LLM 或场景引擎负责上游代理视频生成，本仓库接收其 MP4 输出。
 
@@ -39,6 +41,8 @@ python -m pip install -r requirements.txt
 | 训练导出的 LoRA | `output/wan22-proxy-bridge-magpie-stage{1,2}-*/` | 本地训练生成 |
 
 数据使用 Magpie 原始 WebDataset `.tar`。仓库清单固定 `magpie-00000.tar` 到 `magpie-00179.tar` 的顺序。模型文件名、数据版本、四件套格式和自制代理视频要求见[数据文档](docs/data.md)。模型与数据由使用者按各自上游条款获取。配置的 `model_dir`、`dataset_dir`、`selected_shards`、`output_dir` 均可指向绝对路径。相对路径以仓库根目录为基准运行。
+
+如果已有 FastRender 安装，可以用软链接复用模型、分片、prompt 索引和验证媒体，并把本次训练的 `output/` 和 `logs/` 留在 FastRender2 工作目录。
 
 ### 生成 FastRender 的 prompt 索引
 
@@ -96,7 +100,7 @@ CUDA_VISIBLE_DEVICES=0,1,2,3,4,5,6,7 \
 服务器上的 `llm-w` 环境完成 `wandb login` 后，在原有启动命令前加上以下环境变量即可同步，并在终端看到运行 URL。两阶段各产生一个 run。可用 `WANDB_ENTITY`、`WANDB_RUN_GROUP` 和 `WANDB_NAME` 设置组织、分组和名称。
 
 ~~~bash
-WANDB_MODE=online WANDB_PROJECT=fastrender bash scripts/train_curriculum.sh configs/train_magpie_full_b32.json 8
+WANDB_MODE=online WANDB_PROJECT=fastrender2 bash scripts/train_curriculum.sh configs/train_magpie_full_b32.json 8
 ~~~
 
 默认保留本地 JSONL。`WANDB_MODE=offline` 还会保存可用 `wandb sync` 上传的离线记录。W&B 初始化失败时继续写本地指标。W&B 的系统监控按时间采样，训练指标按优化器步记录。

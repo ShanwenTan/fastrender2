@@ -73,6 +73,9 @@ def validate_video_shape(cfg):
 class ProxyBridge(DiffusionTrainingModule):
     def __init__(self, cfg, device, *, init_lora=None):
         super().__init__()
+        self.bridge_start_time = cfg.get("bridge_start_time", 1.0)
+        if not 0 < self.bridge_start_time <= 1:
+            raise ValueError("bridge_start_time must be in (0, 1]")
         if cfg.get("prompt_index"):
             header = read_prompt_index(cfg["prompt_index"], header_only=True)
             self.prompt_padding_floor = header["rewritten"]["max_tokens"]
@@ -127,12 +130,14 @@ class ProxyBridge(DiffusionTrainingModule):
 
     def endpoint(self, state, progress, reference, context, checkpoint=False):
         inputs = fix_reference(state.to(torch.bfloat16), reference.to(torch.bfloat16))
-        timestep = inputs.new_tensor([1000.0 * (1.0 - progress)])
+        # Progress identifies the state on the proxy bridge. The model predicts velocity in Wan time.
+        remaining_time = self.bridge_start_time * (1.0 - progress)
+        timestep = inputs.new_tensor([1000.0 * remaining_time])
         velocity = self.pipe.model_fn(
             dit=self.pipe.dit, latents=inputs, timestep=timestep, context=context,
             fuse_vae_embedding_in_latents=True, use_gradient_checkpointing=checkpoint,
         )
-        prediction = inputs.float() - (1.0 - progress) * velocity.float()
+        prediction = inputs.float() - remaining_time * velocity.float()
         return fix_reference(prediction, reference.float())
 
     def forward(self, pairs, progress=None, checkpoint=True, *, return_progress=False):
