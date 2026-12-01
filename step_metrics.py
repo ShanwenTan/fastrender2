@@ -34,8 +34,8 @@ def collect_step_metrics(accelerator, batches, grad_norm):
 
     # One collective per optimizer step, including any accumulated micro-batches.
     ranks = accelerator.gather(scalars.unsqueeze(0)).cpu()
-    total, source, midpoint, samples, source_samples, frames = ranks[:, :6].sum(dim=0).tolist()
-    midpoint_samples = samples - source_samples
+    total, source, interior, samples, source_samples, frames = ranks[:, :6].sum(dim=0).tolist()
+    interior_samples = samples - source_samples
     metrics = {
         "bridge_loss": total / samples,
         "bridge_source_fraction": source_samples / samples,
@@ -45,8 +45,8 @@ def collect_step_metrics(accelerator, batches, grad_norm):
     }
     if source_samples:
         metrics["bridge_source_loss"] = source / source_samples
-    if midpoint_samples:
-        metrics["bridge_midpoint_loss"] = midpoint / midpoint_samples
+    if interior_samples:
+        metrics["bridge_interior_loss"] = interior / interior_samples
     if accelerator.device.type == "cuda":
         metrics["gpu_allocated_max_gib"], metrics["gpu_reserved_max_gib"] = ranks[:, 7:].max(dim=0).values.tolist()
     return metrics

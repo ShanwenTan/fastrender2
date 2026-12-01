@@ -17,22 +17,22 @@ $$
 
 ## 2. Bridge 与端点回归
 
-用 $s$ 表示由代理侧到 RGB 侧的进度。每个 rank 的本地 batch 共用一个 $s$，其离散分布为 $P(s=0)=0.75$ 和 $P(s=0.5)=0.25$。
+用 $s$ 表示由代理侧到 RGB 侧的进度。每个 rank 的本地 batch 共用一个 $s$。阶段一有 50% 的概率取 $s=0$，其余 50% 从 $(0,1)$ 均匀采样。阶段二始终取 $s=0$。
 
 $$
 z_s=(1-s)b+s x.
 $$
 
-所以 $s=0$ 是纯代理 latent，$s=0.5$ 是无噪的真值中点。记 $A(z,a)$ 为沿时间轴把第 0 个 latent 替换为首帧 latent $a$。令 $u_s=A(z_s,a)$，再送入 DiT。配置 `bridge_start_time` 默认为 $\tau=0.66$。Wan 的非首帧 token 时间标签为 $1000\tau(1-s)$，首帧 token 使用模型原生的零 timestep。用全局时间的速度参数化时，自由 latent 坐标上的目标速度为 $(b-x)/\tau$。
+所以 $s=0$ 是纯代理 latent，其他训练状态从代理和 RGB 真值无噪插值得到。记 $A(z,a)$ 为沿时间轴把第 0 个 latent 替换为首帧 latent $a$。令 $u_s=A(z_s,a)$，再送入 DiT。配置 `bridge_start_time` 默认为 $\tau=0.66$。Wan 的非首帧 token 时间标签为 $t_{\rm Wan}=1000\tau(1-s)$，首帧 token 使用模型原生的零 timestep。用全局时间的速度参数化时，自由 latent 坐标上的目标速度为 $(b-x)/\tau$。
 
 $$
 \hat x_s=A\bigl(u_s-\tau(1-s)\,v_\theta(u_s,1000\tau(1-s),c),a\bigr).
 $$
 
-训练目标是按样本归一化的 RGB 端点 MSE。令每条视频的时序 latent 个数为 $M$，每个时序位置的元素数为 $d$。首帧权重 $w_{n,0}=0$，没有填充的后续位置权重为 1。末组权重是其中真实帧数除以 4。
+训练目标是按样本归一化的 RGB 端点 MSE，再乘桥接权重 $1-s=t_{\rm Wan}/660$。越接近 RGB，端点回归权重越小。纯代理样本的桥接权重为 1。令每条视频的时序 latent 个数为 $M$，每个时序位置的元素数为 $d$。首帧权重 $w_{n,0}=0$，没有填充的后续位置权重为 1。末组权重是其中真实帧数除以 4。
 
 $$
-\mathcal L=\frac{1}{B}\sum_{n=1}^{B}
+\mathcal L=\frac{1}{B}\sum_{n=1}^{B}(1-s_n)
  \frac{\sum_{i=1}^{M-1}w_{n,i}\lVert \hat x_{s,n,i}-x_{n,i}\rVert_2^2}
  {d\sum_{i=1}^{M-1}w_{n,i}}.
 $$

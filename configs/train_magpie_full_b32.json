@@ -9,7 +9,7 @@
   "height": 320,
   "frames": 161,
   "fps": 24,
-  "endpoint_probability": 0.75,
+  "endpoint_probability": 1.0,
   "bridge_start_time": 0.66,
   "bridge_sigma": 0.0,
   "lora_rank": 125,
@@ -52,11 +52,13 @@
     "segments_per_video": 5,
     "short": {
       "frames": 33,
+      "endpoint_probability": 0.5,
       "epochs": 1,
       "max_steps": 1500,
       "output_dir": "output/wan22-proxy-bridge-magpie-stage1-short-b32"
     },
     "full": {
+      "endpoint_probability": 1.0,
       "output_dir": "output/wan22-proxy-bridge-magpie-stage2-full-b32"
     }
   }

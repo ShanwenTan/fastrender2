@@ -76,6 +76,9 @@ class ProxyBridge(DiffusionTrainingModule):
         self.bridge_start_time = cfg.get("bridge_start_time", 1.0)
         if not 0 < self.bridge_start_time <= 1:
             raise ValueError("bridge_start_time must be in (0, 1]")
+        self.endpoint_probability = cfg["endpoint_probability"]
+        if not 0 <= self.endpoint_probability <= 1:
+            raise ValueError("endpoint_probability must be in [0, 1]")
         if cfg.get("prompt_index"):
             header = read_prompt_index(cfg["prompt_index"], header_only=True)
             self.prompt_padding_floor = header["rewritten"]["max_tokens"]
@@ -99,7 +102,6 @@ class ProxyBridge(DiffusionTrainingModule):
         self.pipe.dit = self.add_lora_to_model(
             self.pipe.dit, cfg["lora_targets"], cfg["lora_rank"], upcast_dtype=torch.float32
         )
-        self.endpoint_probability = cfg["endpoint_probability"]
         self.bridge_sigma = cfg["bridge_sigma"]
         self.model_frames = cfg["frames"]
         if init_lora is not None:
@@ -156,13 +158,16 @@ class ProxyBridge(DiffusionTrainingModule):
             raise ValueError(f"Source/target/reference latent shape mismatch for {[pair['id'] for pair in pairs]}")
         # Wan shares the per-token timestep vector within a local batch.
         if progress is None:
-            progress = 0.0 if random.random() < self.endpoint_probability else 0.5
+            progress = 0.0
+            if self.endpoint_probability < 1.0 and random.random() >= self.endpoint_probability:
+                progress = random.random()
         state = source.float()
         if progress:
             state = self.interpolate(state, target, progress)
         prediction = self.endpoint(state, progress, reference, context, checkpoint)
         frame_counts = [len(pair["target"]) for pair in pairs]
-        loss = endpoint_loss(prediction, target, self.model_frames, frame_counts)
+        # Give more weight to the longer displacement from the source toward RGB.
+        loss = (1.0 - progress) * endpoint_loss(prediction, target, self.model_frames, frame_counts)
         return (loss, progress) if return_progress else loss
 
     def interpolate(self, source, target, progress):
